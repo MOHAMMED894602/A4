@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserOrder": {
+      "title": "UserOrder",
+      "description": "Cloud backup of a user's pricing order stored under their Google account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this backup."
+        },
+        "localOrderId": {
+          "type": "integer",
+          "description": "Epoch timestamp identifier from local Room database."
+        },
+        "dateText": {
+          "type": "string",
+          "description": "Formatted order date string."
+        },
+        "customer": {
+          "type": "string",
+          "description": "Customer name or order description."
+        },
+        "books": {
+          "type": "integer",
+          "description": "Number of books."
+        },
+        "operations": {
+          "type": "integer",
+          "description": "Total operations across all books."
+        },
+        "totalPull": {
+          "type": "integer",
+          "description": "Total print pulls."
+        },
+        "sale": {
+          "type": "number",
+          "description": "Total selling price."
+        },
+        "unit": {
+          "type": "number",
+          "description": "Unit selling price per book."
+        },
+        "inputData": {
+          "type": "object",
+          "description": "Map of calculator input fields for restoring the order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "localOrderId",
+        "dateText",
+        "customer",
+        "books",
+        "operations",
+        "totalPull",
+        "sale",
+        "unit",
+        "inputData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OwnerOrder": {
+      "title": "OwnerOrder",
+      "description": "Order submitted by a signed-in user to the Owner control portal.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting user."
+        },
+        "senderEmail": {
+          "type": "string",
+          "description": "Google account email of the submitting user."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the submitting user."
+        },
+        "localOrderId": {
+          "type": "integer",
+          "description": "Epoch timestamp identifier from local database."
+        },
+        "dateText": {
+          "type": "string",
+          "description": "Formatted order date string."
+        },
+        "customer": {
+          "type": "string",
+          "description": "Customer name or order description."
+        },
+        "books": {
+          "type": "integer",
+          "description": "Number of books."
+        },
+        "operations": {
+          "type": "integer",
+          "description": "Total operations."
+        },
+        "totalPull": {
+          "type": "integer",
+          "description": "Total print pulls."
+        },
+        "sale": {
+          "type": "number",
+          "description": "Total selling price."
+        },
+        "unit": {
+          "type": "number",
+          "description": "Unit selling price per book."
+        },
+        "inputData": {
+          "type": "object",
+          "description": "Map of calculator input fields."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "completed", "cancelled"],
+          "description": "Order fulfillment status managed by the owner."
+        },
+        "ownerNote": {
+          "type": "string",
+          "description": "Optional note recorded by the owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "senderEmail",
+        "senderName",
+        "localOrderId",
+        "dateText",
+        "customer",
+        "books",
+        "operations",
+        "totalPull",
+        "sale",
+        "unit",
+        "inputData",
+        "status",
+        "ownerNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OwnerConfig": {
+      "title": "OwnerConfig",
+      "description": "Salted PBKDF2 credential verifier for the Owner portal lock.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Owner portal username."
+        },
+        "saltBase64": {
+          "type": "string",
+          "description": "Base64-encoded random PBKDF2 salt."
+        },
+        "passwordHashBase64": {
+          "type": "string",
+          "description": "Base64-encoded PBKDF2-HMAC-SHA256 password hash."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "username",
+        "saltBase64",
+        "passwordHashBase64",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered Google user profile with Owner-controlled suspension status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "User Google account email."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "suspended": {
+          "type": "boolean",
+          "description": "Whether the Owner has suspended app access for this user."
+        },
+        "suspendReason": {
+          "type": "string",
+          "description": "Optional reason message shown to a suspended user."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last active timestamp set via FieldValue.serverTimestamp()."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "displayName",
+        "suspended",
+        "suspendReason",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Registered user profiles and Owner-controlled account suspension flags."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/UserOrder"
+      },
+      "description": "Private cloud backup of orders owned by each Google-authenticated user."
+    },
+    "/owner_orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/OwnerOrder"
+      },
+      "description": "All user orders submitted to the Owner portal for tracking and management."
+    },
+    "/owner_config/{configId}": {
+      "schema": {
+        "$ref": "#/entities/OwnerConfig"
+      },
+      "description": "Owner portal salted credential hash configuration accessible only to the Owner."
+    }
+  }
+}

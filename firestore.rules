@@ -1,0 +1,294 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'am7144001@gmail.com';
+    }
+
+    function isNotSuspended(uid) {
+      return !exists(/databases/$(database)/documents/users/$(uid)) ||
+             get(/databases/$(database)/documents/users/$(uid)).data.suspended != true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidInputMap(m) {
+      return m is map &&
+             m.size() <= 25 &&
+             m.keys().hasOnly([
+               'customer', 'books', 'ops', 'copies', 'colors',
+               'sheetW', 'sheetH', 'itemW', 'itemH', 'piecesPerSheet',
+               'origReam', 'copyReam', 'reamSheets', 'waste',
+               'printMin', 'printRate', 'binding', 'plate', 'trip', 'cut', 'profit'
+             ]);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() <= 150 &&
+             data.suspended is bool &&
+             data.suspendReason is string && data.suspendReason.size() <= 300;
+    }
+
+    function isValidUserOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.localOrderId is int && data.localOrderId >= 0 &&
+             data.dateText is string && data.dateText.size() <= 100 &&
+             data.customer is string && data.customer.size() <= 200 &&
+             data.books is int && data.books >= 0 &&
+             data.operations is int && data.operations >= 0 &&
+             data.totalPull is int && data.totalPull >= 0 &&
+             data.sale is number && data.sale >= 0 &&
+             data.unit is number && data.unit >= 0 &&
+             isValidInputMap(data.inputData);
+    }
+
+    function isValidOwnerOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.senderEmail is string && data.senderEmail.size() <= 200 &&
+             data.senderName is string && data.senderName.size() <= 150 &&
+             data.localOrderId is int && data.localOrderId >= 0 &&
+             data.dateText is string && data.dateText.size() <= 100 &&
+             data.customer is string && data.customer.size() <= 200 &&
+             data.books is int && data.books >= 0 &&
+             data.operations is int && data.operations >= 0 &&
+             data.totalPull is int && data.totalPull >= 0 &&
+             data.sale is number && data.sale >= 0 &&
+             data.unit is number && data.unit >= 0 &&
+             isValidInputMap(data.inputData) &&
+             data.status is string && data.status in ['pending', 'in_progress', 'completed', 'cancelled'] &&
+             data.ownerNote is string && data.ownerNote.size() <= 500;
+    }
+
+    function isValidOwnerConfig(data) {
+      return data.username is string && data.username.size() >= 3 && data.username.size() <= 64 &&
+             data.saltBase64 is string && data.saltBase64.size() >= 12 && data.saltBase64.size() <= 128 &&
+             data.passwordHashBase64 is string && data.passwordHashBase64.size() >= 32 && data.passwordHashBase64.size() <= 128;
+    }
+
+    // 0. Registered User Profile & Suspension Control
+    match /users/{userId} {
+      allow get: if (isOwner() || (isSignedIn() && request.auth.uid == userId)) && isValidId(userId);
+      allow list: if isOwner();
+
+      allow create: if isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'displayName', 'suspended', 'suspendReason',
+                         'lastSeenAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'suspended', 'suspendReason',
+                         'lastSeenAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().lastSeenAt is timestamp &&
+                       incoming().lastSeenAt <= request.time &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         isOwner() ||
+                         (
+                           isSignedIn() &&
+                           request.auth.uid == userId &&
+                           incoming().suspended == false &&
+                           incoming().suspendReason == ''
+                         )
+                       );
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         (
+                           isOwner() &&
+                           existing().email.lower() != 'am7144001@gmail.com' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'suspended', 'suspendReason', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isSignedIn() &&
+                           request.auth.uid == userId &&
+                           incoming().suspended == existing().suspended &&
+                           incoming().suspendReason == existing().suspendReason &&
+                           incoming().lastSeenAt is timestamp &&
+                           incoming().lastSeenAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'email', 'displayName', 'lastSeenAt', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // 1. User Cloud Backup Collection
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(orderId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       (isOwner() || isNotSuspended(request.auth.uid)) &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'localOrderId', 'dateText', 'customer',
+                         'books', 'operations', 'totalPull', 'sale', 'unit',
+                         'inputData', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'localOrderId', 'dateText', 'customer',
+                         'books', 'operations', 'totalPull', 'sale', 'unit',
+                         'inputData', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserOrder(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       (isOwner() || isNotSuspended(request.auth.uid)) &&
+                       isValidId(orderId) &&
+                       isValidUserOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'localOrderId', 'dateText', 'customer', 'books',
+                         'operations', 'totalPull', 'sale', 'unit',
+                         'inputData', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && (isOwner() || isNotSuspended(request.auth.uid)) && isValidId(orderId);
+    }
+
+    // 2. Owner Portal Orders Collection
+    match /owner_orders/{orderId} {
+      allow get: if (isOwner() || (isSignedIn() && existing().userId == request.auth.uid)) && isValidId(orderId);
+      allow list: if isOwner() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       (isOwner() || isNotSuspended(request.auth.uid)) &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().ownerNote == '' &&
+                       incoming().keys().hasAll([
+                         'userId', 'senderEmail', 'senderName', 'localOrderId',
+                         'dateText', 'customer', 'books', 'operations',
+                         'totalPull', 'sale', 'unit', 'inputData',
+                         'status', 'ownerNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'senderEmail', 'senderName', 'localOrderId',
+                         'dateText', 'customer', 'books', 'operations',
+                         'totalPull', 'sale', 'unit', 'inputData',
+                         'status', 'ownerNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidOwnerOrder(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOwnerOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         (
+                           isOwner() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'senderEmail', 'senderName', 'localOrderId',
+                             'dateText', 'customer', 'books', 'operations',
+                             'totalPull', 'sale', 'unit', 'inputData',
+                             'status', 'ownerNote', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           isNotSuspended(request.auth.uid) &&
+                           existing().status == 'pending' &&
+                           incoming().status == existing().status &&
+                           incoming().ownerNote == existing().ownerNote &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'senderEmail', 'senderName', 'localOrderId',
+                             'dateText', 'customer', 'books', 'operations',
+                             'totalPull', 'sale', 'unit', 'inputData',
+                             'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if (isOwner() || (isSignedIn() && existing().userId == request.auth.uid)) && isValidId(orderId);
+    }
+
+    // 3. Owner Portal Credential Verifier Config
+    match /owner_config/{configId} {
+      allow get, list: if isOwner();
+
+      allow create: if isOwner() &&
+                       configId == 'portal' &&
+                       incoming().keys().hasAll([
+                         'username', 'saltBase64', 'passwordHashBase64', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'username', 'saltBase64', 'passwordHashBase64', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidOwnerConfig(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isOwner() &&
+                       configId == 'portal' &&
+                       isValidOwnerConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'username', 'saltBase64', 'passwordHashBase64', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner() && configId == 'portal';
+    }
+  }
+}

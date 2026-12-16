@@ -1,0 +1,8 @@
+{
+  "name": "إتقان ITQAN",
+  "description": "تطبيق عربي لتسعير أعمال المطبعة وحفظ الطلبات محلياً دون اتصال بالإنترنت",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
